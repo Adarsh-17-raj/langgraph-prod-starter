@@ -27,9 +27,11 @@ class AgentState(TypedDict):
     status: str
 
 
-# Leave temperature unset on Gemini 3.0+ models (auto-defaults to 1.0 per API best practices)
-llm = ChatGoogleGenerativeAI(model="gemini-3.5-flash-lite",timeout=20,
-    max_retries=1,)
+llm = ChatGoogleGenerativeAI(
+    model="gemini-3.5-flash-lite",
+    timeout=20,
+    max_retries=1,
+)
 structured_llm = llm.with_structured_output(DraftOutput)
 
 
@@ -63,7 +65,6 @@ def approval_gate(state: AgentState) -> dict:
 def execute_node(state: AgentState) -> dict:
     if state["status"] != "approved":
         return {"status": "cancelled"}
-    # Real client side effects (Slack, email, DB writes) go here
     return {"status": "executed"}
 
 
@@ -74,7 +75,7 @@ def get_checkpointer() -> PostgresSaver:
         row_factory=dict_row,
     )
     checkpointer = PostgresSaver(conn)
-    checkpointer.setup()  # Creates checkpoint tables on first run
+    checkpointer.setup()
     return checkpointer
 
 

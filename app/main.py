@@ -3,9 +3,12 @@ from langgraph.types import Command
 from pydantic import BaseModel
 
 from app.graph import build_graph
+from app.sql_graph import build_sql_graph
 
 app = FastAPI(title="Production LangGraph Starter")
+
 graph = build_graph()
+sql_graph = build_sql_graph()
 
 
 class RunRequest(BaseModel):
@@ -14,6 +17,16 @@ class RunRequest(BaseModel):
 
 
 class ApproveRequest(BaseModel):
+    thread_id: str
+    approved: bool
+
+
+class SqlAskRequest(BaseModel):
+    thread_id: str
+    question: str
+
+
+class SqlApproveRequest(BaseModel):
     thread_id: str
     approved: bool
 
@@ -32,4 +45,24 @@ def approve_agent(req: ApproveRequest):
         Command(resume={"approved": req.approved}),
         config=config,
     )
-    return {"thread_id": req.thread_id, "state": result}    
+    return {"thread_id": req.thread_id, "state": result}
+
+
+@app.post("/sql/ask")
+def ask_sql(req: SqlAskRequest):
+    config = {"configurable": {"thread_id": req.thread_id}}
+    result = sql_graph.invoke(
+        {"question": req.question, "retries": 0},
+        config=config,
+    )
+    return {"thread_id": req.thread_id, "state": result}
+
+
+@app.post("/sql/approve")
+def approve_sql(req: SqlApproveRequest):
+    config = {"configurable": {"thread_id": req.thread_id}}
+    result = sql_graph.invoke(
+        Command(resume={"approved": req.approved}),
+        config=config,
+    )
+    return {"thread_id": req.thread_id, "state": result}
