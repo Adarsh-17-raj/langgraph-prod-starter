@@ -1,11 +1,14 @@
 from fastapi import FastAPI
 from langgraph.types import Command
 from pydantic import BaseModel
-
+from fastapi.responses import FileResponse
 from app.graph import build_graph
 from app.sql_graph import build_sql_graph
 
 app = FastAPI(title="Production LangGraph Starter")
+@app.get("/")
+def serve_ui():
+    return FileResponse("static/index.html")
 
 graph = build_graph()
 sql_graph = build_sql_graph()

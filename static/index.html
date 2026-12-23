@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>LangGraph Text-to-SQL Copilot</title>
+  <style>
+    body { font-family: system-ui, -apple-system, sans-serif; max-width: 820px; margin: 2rem auto; padding: 0 1rem; background: #0f172a; color: #f8fafc; }
+    h1 { font-size: 1.5rem; margin-bottom: 0.25rem; }
+    .sub { color: #94a3b8; font-size: 0.9rem; margin-bottom: 1.5rem; }
+    .card { background: #1e293b; border: 1px solid #334155; border-radius: 10px; padding: 1.25rem; margin-bottom: 1rem; }
+    label { display: block; font-size: 0.85rem; color: #cbd5e1; margin-bottom: 0.35rem; }
+    input, textarea { width: 100%; box-sizing: border-box; background: #0f172a; color: #f8fafc; border: 1px solid #475569; border-radius: 6px; padding: 0.6rem; font-size: 0.95rem; margin-bottom: 0.75rem; }
+    button { background: #3b82f6; color: white; border: none; border-radius: 6px; padding: 0.6rem 1.1rem; font-weight: 600; cursor: pointer; margin-right: 0.5rem; }
+    button:hover { background: #2563eb; }
+    button.approve { background: #10b981; }
+    button.reject { background: #ef4444; }
+    button:disabled { opacity: 0.5; cursor: not-allowed; }
+    pre { background: #0f172a; padding: 0.85rem; border-radius: 6px; overflow-x: auto; font-size: 0.85rem; border: 1px solid #334155; }
+    .badge { display: inline-block; padding: 0.2rem 0.6rem; border-radius: 999px; font-size: 0.75rem; font-weight: 600; background: #334155; }
+    .badge.verified { background: #065f46; color: #6ee7b7; }
+    .badge.exported { background: #1e40af; color: #93c5fd; }
+    .badge.rejected, .badge.failed_after_retries { background: #7f1d1d; color: #fca5a5; }
+    table { width: 100%; border-collapse: collapse; margin-top: 0.75rem; font-size: 0.9rem; }
+    th, td { border: 1px solid #334155; padding: 0.5rem 0.75rem; text-align: left; }
+    th { background: #0f172a; color: #cbd5e1; }
+  </style>
+</head>
+<body>
+  <h1>Self-Healing Text-to-SQL Copilot</h1>
+  <div class="sub">LangGraph + Gemini + Postgres Checkpointer + Human-in-the-Loop Export Gate</div>
+
+  <div class="card">
+    <label for="threadId">Thread ID (persisted in Postgres)</label>
+    <input id="threadId" value="demo-ui-1" />
+    <label for="question">Business Question</label>
+    <textarea id="question" rows="2">Total paid revenue by customer tier</textarea>
+    <button id="askBtn" onclick="askSql()">Run Query</button>
+  </div>
+
+  <div id="resultCard" class="card" style="display:none;">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.75rem;">
+      <strong>Generated SQL</strong>
+      <span id="statusBadge" class="badge"></span>
+    </div>
+    <pre id="sqlOut"></pre>
+    <div id="metaOut" style="font-size:0.85rem; color:#94a3b8; margin-bottom:0.75rem;"></div>
+    <div id="tableWrap"></div>
+    <div id="hitlControls" style="margin-top:1rem; display:none;">
+      <button class="approve" onclick="sendApproval(true)">Approve & Export</button>
+      <button class="reject" onclick="sendApproval(false)">Reject</button>
+    </div>
+  </div>
+
+  <script>
+    function renderState(data) {
+      const s = data.state || {};
+      document.getElementById("resultCard").style.display = "block";
+      document.getElementById("sqlOut").textContent = s.sql || "(no SQL generated)";
+      document.getElementById("metaOut").textContent =
+        `Retries: ${s.retries ?? 0}` + (s.error ? ` | Last Error: ${s.error}` : "");
+
+      const badge = document.getElementById("statusBadge");
+      badge.textContent = s.status || "unknown";
+      badge.className = "badge " + (s.status || "");
+
+      const rows = s.rows || [];
+      const wrap = document.getElementById("tableWrap");
+      if (rows.length > 0) {
+        const cols = Object.keys(rows[0]);
+        let html = "<table><thead><tr>" + cols.map(c => `<th>${c}</th>`).join("") + "</tr></thead><tbody>";
+        for (const r of rows) {
+          html += "<tr>" + cols.map(c => `<td>${r[c]}</td>`).join("") + "</tr>";
+        }
+        html += "</tbody></table>";
+        wrap.innerHTML = html;
+      } else {
+        wrap.innerHTML = "";
+      }
+
+      const hasInterrupt = Array.isArray(s.__interrupt__) && s.__interrupt__.length > 0;
+      document.getElementById("hitlControls").style.display = hasInterrupt ? "block" : "none";
+    }
+
+    async function askSql() {
+      const btn = document.getElementById("askBtn");
+      btn.disabled = true; btn.textContent = "Running...";
+      try {
+        const res = await fetch("/sql/ask", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            thread_id: document.getElementById("threadId").value.trim(),
+            question: document.getElementById("question").value.trim(),
+          }),
+        });
+        renderState(await res.json());
+      } finally {
+        btn.disabled = false; btn.textContent = "Run Query";
+      }
+    }
+
+    async function sendApproval(approved) {
+      const res = await fetch("/sql/approve", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          thread_id: document.getElementById("threadId").value.trim(),
+          approved,
+        }),
+      });
+      renderState(await res.json());
+    }
+  </script>
+</body>
+</html>
